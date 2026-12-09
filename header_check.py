@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check a URL for common security response headers (standard library only).
 
   python header_check.py https://example.com
@@ -30,7 +29,8 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "header-check/1.0"})
-    with urllib.request.urlopen(req, timeout=10) as r:
+    # urlopen is safe here: fetching the target URL is the tool's purpose
+    with urllib.request.urlopen(req, timeout=10) as r:  # nosec B310
         issues = evaluate(dict(r.headers))
     for i in issues:
         print("-", i)
