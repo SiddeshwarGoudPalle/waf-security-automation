@@ -1,4 +1,5 @@
 import unittest
+
 from header_check import evaluate
 from waf_ip_blocklist import diff, parse_blocklist
 
