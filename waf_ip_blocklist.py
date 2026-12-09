@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Sync an AWS WAFv2 IP set with a local blocklist file.
 
 The file holds one IPv4/IPv6 address or CIDR per line ('#' comments allowed).
