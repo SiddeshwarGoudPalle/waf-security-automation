@@ -28,7 +28,7 @@ jobs:
         run: ruff check .
 
       - name: Security scan (bandit)
-        run: bandit -q -r header_check.py waf_ip_blocklist.py
+        run: bandit -q -r header_check.py waf_ip_blocklist.py report.py
 
       - name: Tests with coverage gate
-        run: pytest --cov=header_check --cov=waf_ip_blocklist --cov-fail-under=80 -v
+        run: pytest --cov=header_check --cov=waf_ip_blocklist --cov=report --cov-fail-under=80 -v
