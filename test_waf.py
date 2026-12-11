@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import header_check
+import report
 import waf_ip_blocklist
 from header_check import evaluate
 from waf_ip_blocklist import diff, parse_blocklist
@@ -241,6 +243,65 @@ class WafMainTests(unittest.TestCase):
                 waf, ["waf_ip_blocklist.py", "--name", "mine", "--file", path,
                       "--profile", "work", "--region", "eu-west-1"])
         sess.assert_called_once_with(profile_name="work", region_name="eu-west-1")
+
+
+class ReportTests(unittest.TestCase):
+    def test_fail_report_shape(self):
+        r = report.build_report("https://example.com", ["HSTS missing", "CSP missing"])
+        self.assertEqual(r, {"url": "https://example.com", "status": "fail",
+                             "issue_count": 2, "issues": ["HSTS missing", "CSP missing"]})
+
+    def test_pass_report(self):
+        r = report.build_report("https://example.com", [])
+        self.assertEqual(r["status"], "pass")
+        self.assertEqual(r["issue_count"], 0)
+        self.assertEqual(r["issues"], [])
+
+    def test_to_json_round_trips(self):
+        parsed = json.loads(report.to_json("https://example.com", ["HSTS missing"]))
+        self.assertEqual(parsed["url"], "https://example.com")
+        self.assertEqual(parsed["status"], "fail")
+        self.assertEqual(parsed["issues"], ["HSTS missing"])
+
+    def test_to_json_indent_none_is_single_line(self):
+        text = report.to_json("https://example.com", [], indent=None)
+        self.assertNotIn("\n", text)
+        self.assertEqual(json.loads(text)["issue_count"], 0)
+
+
+class HeaderCheckJsonOutputTests(unittest.TestCase):
+    def test_json_with_issues_returns_exit_1(self):
+        with patch.object(header_check.urllib.request, "urlopen",
+                          return_value=FakeResponse({"Server": "nginx"})):
+            rc, out = run_main(header_check.main,
+                               ["header_check.py", "https://example.com", "--json"])
+        self.assertEqual(rc, 1)
+        parsed = json.loads(out)
+        self.assertEqual(parsed["url"], "https://example.com")
+        self.assertEqual(parsed["status"], "fail")
+        self.assertIn("HSTS missing", parsed["issues"])
+
+    def test_json_clean_site_returns_exit_0(self):
+        with patch.object(header_check.urllib.request, "urlopen",
+                          return_value=FakeResponse(GOOD_HEADERS)):
+            rc, out = run_main(header_check.main,
+                               ["header_check.py", "https://example.com", "--json"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(out)
+        self.assertEqual(parsed["status"], "pass")
+        self.assertEqual(parsed["issue_count"], 0)
+
+    def test_json_flag_position_does_not_matter(self):
+        with patch.object(header_check.urllib.request, "urlopen",
+                          return_value=FakeResponse(GOOD_HEADERS)):
+            rc, out = run_main(header_check.main,
+                               ["header_check.py", "--json", "https://example.org"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["url"], "https://example.org")
+
+    def test_json_without_url_exits(self):
+        with self.assertRaises(SystemExit):
+            run_main(header_check.main, ["header_check.py", "--json"])
 
 
 if __name__ == "__main__":
